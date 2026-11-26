@@ -27,3 +27,9 @@ aiohttp
 httpx
 PyYAML
 uuid
+
+
+sqlalchemy
+asyncpg
+pymysql
+pydantic-settings
