@@ -1,2 +1,21 @@
+# Environment variables
 .env
-*.env
+.env.*
+
+# Python virtual environment
+venv/
+.venv/
+
+# Application logs
+logs/
+*.log
+
+# Python cache
+__pycache__/
+*.py[cod]
+
+# IDE
+.vscode/
+
+# Generated files
+.pytest_cache/
