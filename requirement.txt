@@ -33,3 +33,5 @@ sqlalchemy
 asyncpg
 pymysql
 pydantic-settings
+
+alembic

@@ -1,0 +1,23 @@
+2026-12-01 00:09:20 | INFO | env_py | Starting database migration
+2026-12-01 00:09:21 | INFO | alembic.runtime.migration | Context impl MySQLImpl.
+2026-12-01 00:09:21 | INFO | alembic.runtime.migration | Will assume non-transactional DDL.
+2026-12-01 00:09:21 | INFO | env_py | Database migration completed successfully
+2026-12-01 00:09:34 | INFO | env_py | Starting database migration
+2026-12-01 00:09:34 | INFO | alembic.runtime.migration | Context impl MySQLImpl.
+2026-12-01 00:09:34 | INFO | alembic.runtime.migration | Will assume non-transactional DDL.
+2026-12-01 00:09:34 | INFO | alembic.runtime.plugins | setting up autogenerate plugin alembic.autogenerate.schemas
+2026-12-01 00:09:34 | INFO | alembic.runtime.plugins | setting up autogenerate plugin alembic.autogenerate.tables
+2026-12-01 00:09:34 | INFO | alembic.runtime.plugins | setting up autogenerate plugin alembic.autogenerate.types
+2026-12-01 00:09:34 | INFO | alembic.runtime.plugins | setting up autogenerate plugin alembic.autogenerate.constraints
+2026-12-01 00:09:34 | INFO | alembic.runtime.plugins | setting up autogenerate plugin alembic.autogenerate.defaults
+2026-12-01 00:09:34 | INFO | alembic.runtime.plugins | setting up autogenerate plugin alembic.autogenerate.comments
+2026-12-01 00:09:34 | INFO | alembic.autogenerate.compare.tables | Detected added table 'users'
+2026-12-01 00:09:34 | INFO | alembic.autogenerate.compare.constraints | Detected added index 'ix_users_email' on '('email',)'
+2026-12-01 00:09:34 | INFO | alembic.autogenerate.compare.tables | Detected added table 'documents'
+2026-12-01 00:09:34 | INFO | alembic.autogenerate.compare.constraints | Detected added index 'ix_documents_user_id' on '('user_id',)'
+2026-12-01 00:09:35 | INFO | env_py | Database migration completed successfully
+2026-12-01 00:17:20 | INFO | env_py | Starting database migration
+2026-12-01 00:17:20 | INFO | alembic.runtime.migration | Context impl MySQLImpl.
+2026-12-01 00:17:20 | INFO | alembic.runtime.migration | Will assume non-transactional DDL.
+2026-12-01 00:17:21 | INFO | alembic.runtime.migration | Running upgrade  -> b6feb44648aa, create users and documents tables
+2026-12-01 00:17:21 | INFO | env_py | Database migration completed successfully
