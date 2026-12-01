@@ -168,6 +168,12 @@ class ChatSession(Base):
         nullable=True
     )
 
+    selected_document_id: Mapped[uuid.UUID | None] = mapped_column(
+        Uuid(as_uuid=True),
+        ForeignKey("documents.id", ondelete="SET NULL"),
+        nullable=True
+    )
+
     created_at: Mapped[datetime] = mapped_column(
         DateTime,
         server_default=func.now(),
@@ -185,12 +191,15 @@ class ChatSession(Base):
         back_populates="chat_sessions"
     )
 
+    selected_document: Mapped["Document | None"] = relationship(
+        foreign_keys=[selected_document_id]
+    )
+
     messages: Mapped[list["ChatMessage"]] = relationship(
         back_populates="session",
         cascade="all, delete-orphan",
         order_by="ChatMessage.created_at"
     )
-
 # --------------------------------------------------
 # CHAT MESSAGE MODEL
 # --------------------------------------------------
