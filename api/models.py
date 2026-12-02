@@ -1,5 +1,35 @@
-from pydantic import BaseModel, Field
+
+from pydantic import BaseModel, Field, EmailStr, ConfigDict
 from typing import Optional, List
+from uuid import UUID
+
+
+# ---------- Authentication ----------
+
+class UserRegister(BaseModel):
+    name: Optional[str] = Field(None, max_length=150)
+    email: EmailStr
+    password: str = Field(..., min_length=8)
+    profession: Optional[str] = Field(None, max_length=100)
+
+
+class UserLogin(BaseModel):
+    email: EmailStr
+    password: str
+
+
+class UserResponse(BaseModel):
+    id: UUID
+    name: Optional[str] = None
+    email: EmailStr
+    profession: Optional[str] = None
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class TokenResponse(BaseModel):
+    access_token: str
+    token_type: str = "bearer"
 
 
 # ---------- Upload ----------

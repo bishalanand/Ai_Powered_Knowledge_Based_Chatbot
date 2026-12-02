@@ -40,6 +40,10 @@ class User(Base):
         index=True,
         nullable=False
     )
+    password_hash: Mapped[str] = mapped_column(
+        String(255),
+        nullable=False
+    )
 
     profession: Mapped[str | None] = mapped_column(
         String(100),

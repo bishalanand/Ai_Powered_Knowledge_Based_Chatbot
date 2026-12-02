@@ -1,3 +1,4 @@
+
 fastapi==0.135.1
 uvicorn==0.42.0
 python-multipart
@@ -5,33 +6,39 @@ python-dotenv
 
 pydantic==2.12.5
 pydantic-settings==2.13.1
-
+email-validator
+# LangChain
 langchain==1.2.11
 langchain-community==0.4.1
 langchain-core==1.2.18
 langchain-text-splitters==1.1.1
 langchain-groq
-
-pinecone
 langchain-pinecone
 
-sentence-transformers
-torch
+# Vector database
+pinecone
 
+# Embeddings
+sentence-transformers
+
+# LLM
 groq
 
+# PDF processing
 pypdf
+
+# Database
+sqlalchemy
+pymysql
+alembic
+
+# Utilities
 numpy
 requests
 aiohttp
 httpx
 PyYAML
-uuid
 
-
-sqlalchemy
-asyncpg
-pymysql
-pydantic-settings
-
-alembic
+#Authentication
+pwdlib[argon2]
+PyJWT
