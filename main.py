@@ -4,6 +4,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from api.upload import router as upload_router
 from api.summary import router as summary_router
 from api.chat import router as chat_router
+from api.auth import router as auth_router
 
 app = FastAPI(
     title="AI PDF Chatbot API",
@@ -33,6 +34,7 @@ app.add_middleware(
 app.include_router(upload_router)
 app.include_router(summary_router)
 app.include_router(chat_router)
+app.include_router(auth_router)
 
 
 @app.get("/")
