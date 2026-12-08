@@ -11,6 +11,7 @@ from api.models import (
     UserResponse,
     TokenResponse,
 )
+from src.core.dependencies import get_current_user
 from src.database.models import User
 from src.database.connection import get_db
 from src.core.security import (
@@ -151,3 +152,12 @@ def login_user(
         access_token=access_token,
         token_type="bearer",
     )
+    
+@router.get(
+    "/me",
+    response_model=UserResponse,
+)
+def get_me(
+    current_user: User = Depends(get_current_user),
+):
+    return current_user
