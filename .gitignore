@@ -19,3 +19,6 @@ __pycache__/
 
 # Generated files
 .pytest_cache/
+
+#uploaded Files
+data/uploads/

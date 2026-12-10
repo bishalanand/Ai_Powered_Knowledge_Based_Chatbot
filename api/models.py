@@ -42,8 +42,13 @@ class UploadResponse(BaseModel):
 # ---------- Chat ----------
 
 class ChatRequest(BaseModel):
-    question: str = Field(..., min_length=3, example="What is curb space management?")
-    document_id: str = Field(..., example="doc_12345")
+    question: str = Field(
+        ...,
+        min_length=3,
+        example="What is curb space management?"
+    )
+    document_id: Optional[str] = None
+    session_id: Optional[UUID] = None
 
 
 class Source(BaseModel):
@@ -54,6 +59,7 @@ class Source(BaseModel):
 class ChatResponse(BaseModel):
     answer: str
     sources: Optional[List[Source]] = None
+    session_id: Optional[UUID] = None
 
 
 # ---------- Summary ----------
