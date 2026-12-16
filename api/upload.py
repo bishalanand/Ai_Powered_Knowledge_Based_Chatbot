@@ -7,7 +7,8 @@ from fastapi import APIRouter, Depends, HTTPException, UploadFile, File, status
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 from fastapi.security import HTTPBearer
-from api.models import UploadResponse
+
+from api.models import UploadResponse, DocumentResponse
 from src.core.dependencies import get_current_user
 from src.database.connection import get_db
 from src.database.models import User, Document
@@ -27,6 +28,10 @@ PROJECT_ROOT = Path(__file__).resolve().parents[1]
 # Persistent upload directory
 UPLOAD_FOLDER = PROJECT_ROOT / "data" / "uploads"
 
+
+# --------------------------------------------------
+# UPLOAD PDF
+# --------------------------------------------------
 
 @router.post(
     "/upload",
@@ -149,3 +154,44 @@ async def upload_pdf(
 
     finally:
         await file.close()
+
+
+# --------------------------------------------------
+# LIST USER DOCUMENTS
+# --------------------------------------------------
+
+@router.get(
+    "/documents",
+    response_model=list[DocumentResponse],
+    status_code=status.HTTP_200_OK
+)
+def get_user_documents(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    try:
+        documents = (
+            db.query(Document)
+            .filter(Document.user_id == current_user.id)
+            .order_by(Document.created_at.desc())
+            .all()
+        )
+
+        logger.info(
+            "Document list retrieved successfully: user_id=%s count=%s",
+            current_user.id,
+            len(documents)
+        )
+
+        return documents
+
+    except SQLAlchemyError:
+        logger.exception(
+            "Database error while retrieving documents: user_id=%s",
+            current_user.id
+        )
+
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Unable to retrieve documents."
+        )

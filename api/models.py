@@ -2,6 +2,7 @@
 from pydantic import BaseModel, Field, EmailStr, ConfigDict
 from typing import Optional, List
 from uuid import UUID
+from datetime import datetime
 
 
 # ---------- Authentication ----------
@@ -39,6 +40,19 @@ class UploadResponse(BaseModel):
     document_id: str = Field(..., example="doc_12345")
 
 
+# ---------- Document Listing ----------
+
+class DocumentResponse(BaseModel):
+    id: UUID
+    original_filename: str
+    status: str
+    total_chunks: int
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
 # ---------- Chat ----------
 
 class ChatRequest(BaseModel):
@@ -60,6 +74,27 @@ class ChatResponse(BaseModel):
     answer: str
     sources: Optional[List[Source]] = None
     session_id: Optional[UUID] = None
+
+
+# ---------- Chat Session Management ----------
+
+class SessionCreateRequest(BaseModel):
+    title: Optional[str] = Field(None, max_length=255)
+    document_id: Optional[UUID] = None
+
+
+class SessionResponse(BaseModel):
+    id: UUID
+    title: Optional[str] = None
+    selected_document_id: Optional[UUID] = None
+    created_at: datetime
+    updated_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
+
+class SessionDetailResponse(SessionResponse):
+    selected_document: Optional[DocumentResponse] = None
 
 
 # ---------- Summary ----------
