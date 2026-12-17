@@ -76,11 +76,23 @@ class ChatResponse(BaseModel):
     session_id: Optional[UUID] = None
 
 
+class ChatMessageResponse(BaseModel):
+    id: UUID
+    role: str
+    content: str
+    created_at: datetime
+
+    model_config = ConfigDict(from_attributes=True)
+
 # ---------- Chat Session Management ----------
 
 class SessionCreateRequest(BaseModel):
     title: Optional[str] = Field(None, max_length=255)
     document_id: Optional[UUID] = None
+
+
+class SessionUpdateRequest(BaseModel):
+    title: str = Field(..., min_length=1, max_length=255)
 
 
 class SessionResponse(BaseModel):

@@ -3,20 +3,22 @@ import logging
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import select
+from sqlalchemy import select, func
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session, selectinload
 
 from api.models import (
     ChatRequest,
     ChatResponse,
+    ChatMessageResponse,
+    SessionUpdateRequest,
     SessionCreateRequest,
     SessionResponse,
     SessionDetailResponse,
 )
 from src.core.dependencies import get_current_user
 from src.database.connection import get_db
-from src.database.models import User, Document, ChatSession
+from src.database.models import User, Document, ChatSession, ChatMessage
 from src.pipelines.rag_pipeline import build_rag_pipeline
 from store import pipeline_cache
 
@@ -40,7 +42,6 @@ def create_session(
     try:
         document = None
 
-        # Validate document ownership and processing status.
         if request.document_id is not None:
             document = db.execute(
                 select(Document).where(
@@ -132,6 +133,128 @@ def get_user_sessions(
         )
 
 
+
+# ---------- Rename Chat Session ----------
+
+@router.patch(
+    "/sessions/{session_id}",
+    response_model=SessionResponse,
+    status_code=status.HTTP_200_OK
+)
+def rename_session(
+    session_id: UUID,
+    request: SessionUpdateRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    try:
+        session = db.execute(
+            select(ChatSession).where(
+                ChatSession.id == session_id,
+                ChatSession.user_id == current_user.id
+            )
+        ).scalar_one_or_none()
+
+        if session is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Chat session not found."
+            )
+
+        new_title = request.title.strip()
+
+        if not new_title:
+            raise HTTPException(
+                status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
+                detail="Session title cannot be empty."
+            )
+
+        session.title = new_title
+        session.updated_at = func.now()
+
+        db.commit()
+        db.refresh(session)
+
+        logger.info(
+            "Chat session renamed: user_id=%s session_id=%s",
+            current_user.id,
+            session_id
+        )
+
+        return session
+
+    except HTTPException:
+        raise
+
+    except SQLAlchemyError:
+        db.rollback()
+
+        logger.exception(
+            "Database error while renaming session: user_id=%s session_id=%s",
+            current_user.id,
+            session_id
+        )
+
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Unable to rename chat session."
+        )
+
+
+# ---------- Delete Chat Session ----------
+
+@router.delete(
+    "/sessions/{session_id}",
+    status_code=status.HTTP_204_NO_CONTENT
+)
+def delete_session(
+    session_id: UUID,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    try:
+        session = db.execute(
+            select(ChatSession).where(
+                ChatSession.id == session_id,
+                ChatSession.user_id == current_user.id
+            )
+        ).scalar_one_or_none()
+
+        if session is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Chat session not found."
+            )
+
+        db.delete(session)
+        db.commit()
+
+        logger.info(
+            "Chat session deleted: user_id=%s session_id=%s",
+            current_user.id,
+            session_id
+        )
+
+        return None
+
+    except HTTPException:
+        raise
+
+    except SQLAlchemyError:
+        db.rollback()
+
+        logger.exception(
+            "Database error while deleting session: user_id=%s session_id=%s",
+            current_user.id,
+            session_id
+        )
+
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Unable to delete chat session."
+        )
+
+
 # ---------- Get Individual Chat Session ----------
 
 @router.get(
@@ -183,21 +306,23 @@ def get_session_details(
         )
 
 
-# ---------- Chat with PDF ----------
+# ---------- Get Chat Message History ----------
 
-@router.post("/chat", response_model=ChatResponse)
-def chatting(
-    request: ChatRequest,
+@router.get(
+    "/sessions/{session_id}/messages",
+    response_model=list[ChatMessageResponse],
+    status_code=status.HTTP_200_OK
+)
+def get_session_messages(
+    session_id: UUID,
     current_user: User = Depends(get_current_user),
     db: Session = Depends(get_db)
 ):
-    session = None
-
-    # If a session is supplied, verify that it belongs to this user.
-    if request.session_id is not None:
+    try:
+        # Verify that the session belongs to the authenticated user.
         session = db.execute(
-            select(ChatSession).where(
-                ChatSession.id == request.session_id,
+            select(ChatSession.id).where(
+                ChatSession.id == session_id,
                 ChatSession.user_id == current_user.id
             )
         ).scalar_one_or_none()
@@ -208,7 +333,78 @@ def chatting(
                 detail="Chat session not found."
             )
 
-    # Resolve the selected document.
+        # Retrieve messages in chronological order.
+        messages = db.execute(
+            select(ChatMessage)
+            .where(ChatMessage.session_id == session_id)
+            .order_by(
+                ChatMessage.created_at.asc(),
+                ChatMessage.id.asc()
+            )
+        ).scalars().all()
+
+        logger.info(
+            "Chat history retrieved: user_id=%s session_id=%s message_count=%s",
+            current_user.id,
+            session_id,
+            len(messages)
+        )
+
+        return messages
+
+    except HTTPException:
+        raise
+
+    except SQLAlchemyError:
+        logger.exception(
+            "Database error while retrieving chat history: user_id=%s session_id=%s",
+            current_user.id,
+            session_id
+        )
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Unable to retrieve chat history."
+        )
+
+
+# ---------- Chat with PDF ----------
+
+@router.post("/chat", response_model=ChatResponse)
+def chatting(
+    request: ChatRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db)
+):
+    session = None
+
+    # 1. Validate existing session ownership.
+    if request.session_id is not None:
+        try:
+            session = db.execute(
+                select(ChatSession).where(
+                    ChatSession.id == request.session_id,
+                    ChatSession.user_id == current_user.id
+                )
+            ).scalar_one_or_none()
+
+        except SQLAlchemyError:
+            logger.exception(
+                "Database error while validating session: user_id=%s session_id=%s",
+                current_user.id,
+                request.session_id
+            )
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Unable to validate chat session."
+            )
+
+        if session is None:
+            raise HTTPException(
+                status_code=status.HTTP_404_NOT_FOUND,
+                detail="Chat session not found."
+            )
+
+    # 2. Resolve the selected document.
     if request.document_id:
         try:
             document_uuid = UUID(request.document_id)
@@ -227,13 +423,25 @@ def chatting(
             detail="Select a document before asking a question."
         )
 
-    # Verify document ownership.
-    document = db.execute(
-        select(Document).where(
-            Document.id == document_uuid,
-            Document.user_id == current_user.id
+    # 3. Verify document ownership.
+    try:
+        document = db.execute(
+            select(Document).where(
+                Document.id == document_uuid,
+                Document.user_id == current_user.id
+            )
+        ).scalar_one_or_none()
+
+    except SQLAlchemyError:
+        logger.exception(
+            "Database error while validating document: user_id=%s document_id=%s",
+            current_user.id,
+            document_uuid
         )
-    ).scalar_one_or_none()
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="Unable to validate document."
+        )
 
     if document is None:
         raise HTTPException(
@@ -247,24 +455,60 @@ def chatting(
             detail="Document is not ready for chat."
         )
 
-    # Persist the selected document for this chat session.
-    # Create a new session for the first question.
+    # 4. Create a session for the first question if necessary.
     if session is None:
         session = ChatSession(
             user_id=current_user.id,
             title=request.question[:255],
             selected_document_id=document.id
         )
-        db.add(session)
-        db.commit()
-        db.refresh(session)
 
-    # Update the selected document if the user changes it.
+        try:
+            db.add(session)
+            db.commit()
+            db.refresh(session)
+
+            logger.info(
+                "New chat session created during chat: user_id=%s session_id=%s",
+                current_user.id,
+                session.id
+            )
+
+        except SQLAlchemyError:
+            db.rollback()
+            logger.exception(
+                "Database error while creating chat session: user_id=%s",
+                current_user.id
+            )
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Unable to create chat session."
+            )
+
+    # 5. Update the selected document if it has changed.
     elif session.selected_document_id != document.id:
-        session.selected_document_id = document.id
-        db.commit()
+        try:
+            session.selected_document_id = document.id
+            db.commit()
 
-    # Cache is separated by both user and document.
+            logger.info(
+                "Session document updated: session_id=%s document_id=%s",
+                session.id,
+                document.id
+            )
+
+        except SQLAlchemyError:
+            db.rollback()
+            logger.exception(
+                "Database error while updating session document: session_id=%s",
+                session.id
+            )
+            raise HTTPException(
+                status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+                detail="Unable to update selected document."
+            )
+
+    # 6. Retrieve or build the user/document-specific RAG pipeline.
     cache_key = (str(current_user.id), str(document.id))
 
     try:
@@ -282,10 +526,7 @@ def chatting(
             "query": request.question
         })
 
-        return ChatResponse(
-            answer=result["result"],
-            session_id=session.id
-        )
+        answer = result["result"]
 
     except Exception:
         logger.exception(
@@ -299,3 +540,52 @@ def chatting(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
             detail="Unable to process your question."
         )
+
+    # 7. Persist both messages in one database transaction.
+    try:
+        user_message = ChatMessage(
+            session_id=session.id,
+            role="user",
+            content=request.question
+        )
+
+        assistant_message = ChatMessage(
+            session_id=session.id,
+            role="assistant",
+            content=answer
+        )
+
+        db.add_all([
+            user_message,
+            assistant_message
+        ])
+
+        # Message insertion alone does not update the session row.
+        session.updated_at = func.now()
+
+        db.commit()
+
+        logger.info(
+            "Chat messages saved: user_id=%s session_id=%s",
+            current_user.id,
+            session.id
+        )
+
+    except SQLAlchemyError:
+        db.rollback()
+
+        logger.exception(
+            "Failed to persist chat messages: user_id=%s session_id=%s",
+            current_user.id,
+            session.id
+        )
+
+        raise HTTPException(
+            status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+            detail="The answer was generated, but unable to save the conversation."
+        )
+
+    return ChatResponse(
+        answer=answer,
+        session_id=session.id
+    )
